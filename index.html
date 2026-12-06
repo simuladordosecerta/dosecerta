@@ -356,22 +356,29 @@
                 </div>
             </div>
 
-            <!-- Bloco 3: Inserção de Dose / Volume e Seleção de Dias -->
+            <!-- Bloco 3: Inserção de Dose / Volume / UI e Seleção de Dias -->
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
-                <div class="grid grid-cols-2 gap-3">
-                    <div class="bg-slate-950/50 p-4 rounded-2xl border border-slate-800/80">
+                <div class="grid grid-cols-3 gap-2.5">
+                    <div class="bg-slate-950/50 p-3.5 rounded-2xl border border-slate-800/80">
                         <label class="block text-xs font-semibold text-slate-300 mb-2 flex items-center gap-1.5" id="label-dose">
                             <i class="fa-solid fa-bullseye text-blue-400"></i> Dose (mg)
                         </label>
-                        <input type="number" id="input-mg" value="" placeholder="0" 
+                        <input type="number" id="input-mg" value="" placeholder="0" step="any"
                             class="input-modern w-full rounded-xl px-3 py-2.5 font-bold text-base text-blue-400 placeholder-slate-600">
                     </div>
-                    <div class="bg-slate-950/50 p-4 rounded-2xl border border-slate-800/80">
+                    <div class="bg-slate-950/50 p-3.5 rounded-2xl border border-slate-800/80">
                         <label class="block text-xs font-semibold text-slate-300 mb-2 flex items-center gap-1.5" id="label-volume">
                             <i class="fa-solid fa-droplet text-emerald-400"></i> Volume (ml)
                         </label>
                         <input type="text" id="input-ml" inputmode="numeric" value="" placeholder="Ex: 05 ou 010" 
                             class="input-modern w-full rounded-xl px-3 py-2.5 font-bold text-base text-emerald-400 placeholder-slate-600">
+                    </div>
+                    <div class="bg-slate-950/50 p-3.5 rounded-2xl border border-slate-800/80">
+                        <label class="block text-xs font-semibold text-slate-300 mb-2 flex items-center gap-1.5" id="label-ui">
+                            <i class="fa-solid fa-syringe text-amber-400"></i> Seringa (UI)
+                        </label>
+                        <input type="number" id="input-ui" value="" placeholder="Ex: 20" min="0" step="any"
+                            class="input-modern w-full rounded-xl px-3 py-2.5 font-bold text-base text-amber-400 placeholder-slate-600">
                     </div>
                 </div>
 
@@ -938,6 +945,7 @@
         const selectSeringa = document.getElementById('seringa');
         const inputMg = document.getElementById('input-mg');
         const inputMl = document.getElementById('input-ml');
+        const inputUi = document.getElementById('input-ui');
         const checkboxesDias = document.querySelectorAll('input[name="dias-semana"]');
         const aviso = document.getElementById('aviso');
         
@@ -1202,7 +1210,7 @@
                 dadosCalculados.seringaLabel = '100 unidades';
             }
             dadosCalculados.diasStr = getDiasAbreviadosText();
-            dadosCalculados.doseMg = doseUnitaria ? doseUnitaria.toFixed(0) : '0';
+            dadosCalculados.doseMg = doseUnitaria ? (Number.isInteger(doseUnitaria) ? doseUnitaria.toString() : doseUnitaria.toFixed(1)) : '0';
             dadosCalculados.volumeMl = volumeUnitario ? volumeUnitario.toFixed(2) : '0.00';
             dadosCalculados.volumeUI = volumeUnitario ? (volumeUnitario * 100).toFixed(1) : '0.0';
 
@@ -1379,6 +1387,10 @@
             window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(texto)}`, '_blank');
         }
 
+        function formatarNumeroLimpo(valor, casas) {
+            return Number.isInteger(valor) ? valor.toString() : Number(valor.toFixed(casas)).toString();
+        }
+
         function calcular() {
             const fator = getFatorProporcao();
             if (fator <= 0) {
@@ -1388,28 +1400,51 @@
             }
             let dose = 0;
             let ml = 0;
-            if (activeInput === 'ml') {
+            let ui = 0;
+
+            if (activeInput === 'ui') {
+                ui = parseFloat(String(inputUi.value).replace(',', '.'));
+                if (isNaN(ui) || ui <= 0) {
+                    inputMg.value = '';
+                    inputMl.value = '';
+                    updateVisual(0);
+                    atualizarPlanejamento(0, 0);
+                    return;
+                } else {
+                    ml = ui / 100;
+                    dose = ml * fator;
+                    inputMl.value = ml.toFixed(2);
+                    inputMg.value = formatarNumeroLimpo(dose, 1);
+                    updateVisual(ml);
+                }
+            } else if (activeInput === 'ml') {
                 ml = parseVolumeSemVirgula(inputMl.value);
                 if (isNaN(ml) || ml <= 0) {
                     inputMg.value = '';
+                    inputUi.value = '';
                     updateVisual(0);
                     atualizarPlanejamento(0, 0);
                     return;
                 } else {
                     dose = ml * fator;
-                    inputMg.value = dose.toFixed(0);
+                    ui = ml * 100;
+                    inputMg.value = formatarNumeroLimpo(dose, 1);
+                    inputUi.value = formatarNumeroLimpo(ui, 1);
                     updateVisual(ml);
                 }
             } else {
                 dose = parseFloat(inputMg.value);
                 if (isNaN(dose) || dose <= 0) {
                     inputMl.value = '';
+                    inputUi.value = '';
                     updateVisual(0);
                     atualizarPlanejamento(0, 0);
                     return;
                 } else {
                     ml = dose / fator;
+                    ui = ml * 100;
                     inputMl.value = ml.toFixed(2);
+                    inputUi.value = formatarNumeroLimpo(ui, 1);
                     updateVisual(ml);
                 }
             }
@@ -1420,6 +1455,7 @@
         inputConcMl.addEventListener('input', calcular);
         inputMg.addEventListener('input', () => { activeInput = 'dose'; calcular(); });
         inputMl.addEventListener('input', () => { activeInput = 'ml'; calcular(); });
+        inputUi.addEventListener('input', () => { activeInput = 'ui'; calcular(); });
         checkboxesDias.forEach(cb => { cb.addEventListener('change', calcular); });
         
         selectSeringa.addEventListener('change', () => {
@@ -1435,7 +1471,6 @@
             activeInput = 'dose';
             updateVisual(0);
             atualizarPlanejamento(0, 0);
-            openProdutosPremiumModal();
         });
     </script>
 
